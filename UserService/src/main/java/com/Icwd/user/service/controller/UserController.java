@@ -1,0 +1,66 @@
+package com.Icwd.user.service.controller;
+
+import com.Icwd.user.service.entities.User;
+import com.Icwd.user.service.services.UserService;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/users")
+public class UserController {
+
+    @Autowired
+    private UserService service;
+
+    private static final Logger logger = LoggerFactory.getLogger(UserController.class);
+
+    // Create user
+    @PostMapping
+    public ResponseEntity<User> createUser(@Valid @RequestBody User user) {
+        User savedUser = service.saveUser(user);
+        return ResponseEntity.status(HttpStatus.CREATED).body(savedUser);
+    }
+
+    // Get single user
+    int retryCount=1;
+    @GetMapping("/{userId}")
+//    @CircuitBreaker(name = "ratingHotelBreaker", fallbackMethod = "ratingHotelFallback")
+   @Retry(name="ratingHotelService",fallbackMethod = "ratingHotelFallback")
+    public ResponseEntity<User> getSingleUser(@PathVariable int userId) {
+        logger.info("Retry count:{}",retryCount);
+        retryCount++;
+        User user = service.getUser(userId);
+        return ResponseEntity.ok(user);
+    }
+
+
+    // Fallback method for circuit breaker
+    public ResponseEntity<User> ratingHotelFallback(int userId, Exception ex) {
+//        logger.info("Fallback is executed because service is down: {}", ex.getMessage());
+
+        User user = new User();
+        user.setUserId("141234");
+        user.setEmail("dummy@gmail.com");
+        user.setName("Dummy");
+        user.setAbout("This user is created as a dummy because some service is down");
+
+        return new ResponseEntity<>(user, HttpStatus.OK);
+    }
+
+
+    // Get all users
+    @GetMapping
+    public ResponseEntity<List<User>> getAllUsers() {
+        List<User> allUsers = service.getAllUser();
+        return ResponseEntity.ok(allUsers);
+    }
+}
